@@ -1,0 +1,30 @@
+==============================================================================
+ BLACKBOX INCIDENT REPORT  20241027-033344-hang   host=vm  os=linux
+==============================================================================
+
+ Process backup-agent (pid 4242) caused 97% of disk I/O (3.5 GB) in the 10 seconds before the system stall.
+
+ Trigger    : log ends abruptly (hang / crash / power loss) - last sample before the machine froze
+ Time       : 2024-10-27 03:33:44
+ Confidence : high   (attribution window: 10s before / 5s after)
+
+ Top by DISK I/O  <== primary
+    96.8%  backup-agent           pid 4242        3.5 GB  ###################
+     0.3%  postgres               pid 1500        9.5 MB  
+     0.0%  chrome                 pid 2200        1.4 MB  
+
+ Top by CPU TIME
+    39.6%  chrome                 pid 2200     1.4 cpu-s  #######
+    37.0%  backup-agent           pid 4242     1.4 cpu-s  #######
+    19.4%  postgres               pid 1500     0.7 cpu-s  ###
+     0.8%  systemd                pid 1        0.0 cpu-s  
+     0.3%  sshd                   pid 900      0.0 cpu-s  
+
+ Timeline (t = 0 at trigger)
+   03:33:36    -8.0s  [warn   ] I/O pressure rising (full=25.0%)
+   03:33:36    -8.0s  [culprit] backup-agent starts dominating disk I/O (400.5 MB/tick)
+   03:33:44    +0.0s  [crit   ] TRIGGER: log ends abruptly (hang / crash / power loss) - last sample before the machine froze
+
+ Limitations
+   last recorded event : 2024-10-27 03:33:44   dropped events: 0   gaps: 0
+   - The recording stops at the last event time shown: nothing is known about what happened after it.

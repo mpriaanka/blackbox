@@ -1,0 +1,20 @@
+# Copy to /etc/blackbox.toml and run: blackbox record --config /etc/blackbox.toml
+data_dir        = "/var/lib/blackbox"
+interval        = 1.0     # sampling period (seconds)
+ring_seconds    = 180     # in-memory rolling window
+pre_s           = 10      # seconds BEFORE the trigger used for culprit attribution
+post_s          = 5       # seconds AFTER the trigger kept for the aftermath
+cooldown_s      = 45
+sustain         = 2       # consecutive bad samples required before triggering
+max_segments    = 40      # disk ring: segments * segment_bytes (~40 MB)
+use_ebpf        = true
+
+# trigger thresholds
+mem_avail_pct_crit  = 5.0
+psi_mem_full_crit   = 10.0
+psi_io_full_crit    = 30.0
+psi_cpu_some_crit   = 85.0
+sched_delay_ms_crit = 500
+stall_jitter_s      = 3.0
+
+retention_days      = 7       # delete saved incident reports older than this (0 = keep)

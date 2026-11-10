@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BlackBox event (one JSONL line)",
+  "type": "object",
+  "required": ["v", "ts", "k", "os", "src", "pid", "comm", "d"],
+  "properties": {
+    "v":    {"const": 1},
+    "ts":   {"type": "number", "description": "wall clock, seconds since epoch"},
+    "k":    {"enum": ["sys.sample", "proc.sample", "sched.delay", "disk.io", "mem.oom_kill", "bb.heartbeat", "bb.lifecycle"]},
+    "os":   {"type": "string"},
+    "src":  {"type": "string"},
+    "pid":  {"type": "integer"},
+    "comm": {"type": "string"},
+    "d":    {"type": "object"}
+  }
+}

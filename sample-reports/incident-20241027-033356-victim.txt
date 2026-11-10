@@ -1,0 +1,35 @@
+==============================================================================
+ BLACKBOX INCIDENT REPORT  20241027-033356-victim   host=vm  os=linux
+==============================================================================
+
+ Process leaky-java (pid 7777) grew by 4200 MB (100% of all new memory) in the 10 seconds before the memory exhaustion. The kernel OOM-killed cron (pid 812).
+
+ Trigger    : kernel OOM kill - kernel killed cron (pid 812)
+ Time       : 2024-10-27 03:33:56
+ Confidence : high   (attribution window: 10s before / 5s after)
+
+ Top by DISK I/O
+    84.4%  postgres               pid 1500        9.5 MB  ################
+    12.7%  chrome                 pid 2200        1.4 MB  ##
+
+ Top by CPU TIME
+    78.5%  leaky-java             pid 7777     9.0 cpu-s  ###############
+    12.2%  chrome                 pid 2200     1.4 cpu-s  ##
+     6.0%  postgres               pid 1500     0.7 cpu-s  #
+     0.3%  systemd                pid 1        0.0 cpu-s  
+     0.1%  sshd                   pid 900      0.0 cpu-s  
+
+ Top by MEMORY GROWTH  <== primary
+   100.0%  leaky-java             pid 7777      +4200 MB  ####################
+
+ Timeline (t = 0 at trigger)
+   03:33:45   -11.5s  [warn   ] Memory pressure rising (full=6.0%)
+   03:33:45   -11.5s  [warn   ] Swap activity 900 pages/s
+   03:33:46   -10.5s  [culprit] leaky-java memory climbing (1140 MB RSS)
+   03:33:48    -8.5s  [warn   ] Major page-fault storm (1200/s)
+   03:33:55    -1.5s  [warn   ] Available memory below 10% (7.25%, 580 MB)
+   03:33:56    +0.0s  [crit   ] Kernel OOM-killed cron (pid 812), RSS 5340.0 MB
+   03:33:56    +0.0s  [crit   ] TRIGGER: kernel OOM kill - kernel killed cron (pid 812)
+
+ Limitations
+   last recorded event : 2024-10-27 03:33:59   dropped events: 0   gaps: 0

@@ -1,0 +1,38 @@
+[Unit]
+Description=BlackBox - OS incident flight recorder
+Documentation=file:///opt/blackbox/README.md
+After=local-fs.target
+# Start as early as possible so boot-time incidents are covered too
+DefaultDependencies=yes
+# never stop retrying after repeated crashes
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=PYTHONPATH=/opt/blackbox/src PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m blackbox record --config /etc/blackbox.toml
+# NFR-04: come back within 10 s after a crash, and never give up
+Restart=always
+RestartSec=5
+# SIGTERM/SIGINT make the recorder write a clean 'stop' marker and flush the log
+KillSignal=SIGINT
+TimeoutStopSec=15
+
+# NFR-01 / NFR-03: the recorder must never become the incident
+MemoryMax=150M
+CPUQuota=10%
+Nice=-5
+OOMScoreAdjust=-900
+
+# Hardening. NOTE: no ProtectKernel*/PrivateDevices - we need /dev/kmsg, /proc and eBPF.
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/blackbox
+StateDirectory=blackbox
+StateDirectoryMode=0700
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

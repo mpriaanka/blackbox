@@ -1,0 +1,29 @@
+==============================================================================
+ BLACKBOX INCIDENT REPORT  20241027-033349-io   host=vm  os=linux
+==============================================================================
+
+ Process backup-agent (pid 4242) caused 95% of disk I/O (463.2 MB) in the 10 seconds before the I/O stall.
+
+ Trigger    : I/O pressure (tasks stalled on disk) - I/O 'full' stall 40.0%
+ Time       : 2024-10-27 03:33:49
+ Confidence : high   (attribution window: 10s before / 5s after)
+
+ Top by DISK I/O  <== primary
+    94.8%  backup-agent           pid 4242      463.2 MB  ##################
+     2.0%  postgres               pid 1500        9.5 MB  
+     0.3%  chrome                 pid 2200        1.4 MB  
+
+ Top by CPU TIME
+    48.2%  chrome                 pid 2200     1.5 cpu-s  #########
+    24.6%  backup-agent           pid 4242     0.8 cpu-s  ####
+    23.0%  postgres               pid 1500     0.7 cpu-s  ####
+     1.0%  systemd                pid 1        0.0 cpu-s  
+     0.3%  sshd                   pid 900      0.0 cpu-s  
+
+ Timeline (t = 0 at trigger)
+   03:33:45    -4.0s  [culprit] backup-agent starts dominating disk I/O (81.5 MB/tick)
+   03:33:46    -3.0s  [warn   ] I/O pressure rising (full=16.0%)
+   03:33:49    +0.0s  [crit   ] TRIGGER: I/O pressure (tasks stalled on disk) - I/O 'full' stall 40.0%
+
+ Limitations
+   last recorded event : 2024-10-27 03:33:59   dropped events: 0   gaps: 0
