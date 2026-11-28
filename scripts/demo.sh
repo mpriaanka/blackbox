@@ -32,7 +32,15 @@ TOML
 echo ">> recorder starting (data in $DIR)"
 $PY -m blackbox record --config "$DIR/demo.toml" > "$DIR/record.log" 2>&1 &
 REC=$!
-sleep 8                                   # let it record a calm baseline
+# Wait until the recorder is really running (with eBPF it first compiles a kernel program, which
+# can take a minute on a small VM). Injecting the fault before that would starve the recorder.
+for _ in $(seq 1 240); do
+  grep -q "recording every" "$DIR/record.log" 2>/dev/null && break
+  kill -0 $REC 2>/dev/null || { echo "recorder exited early:"; cat "$DIR/record.log"; exit 1; }
+  sleep 0.5
+done
+echo ">> recorder ready; recording a calm baseline"
+sleep 10                                  # let it record a calm baseline
 echo ">> injecting fault: $KIND"
 $PY -m blackbox stress "$KIND" --seconds 14 --leave-mb "$LEAVE_MB" --scratch "$DIR/scratch"
 echo ">> fault over; waiting for the report"
