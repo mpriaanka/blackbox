@@ -355,6 +355,68 @@ class QuickWins(unittest.TestCase):
             self.assertIn(needle, txt)
 
 
+class StallAttribution(unittest.TestCase):
+    """Found on a real VM: a CPU hog starved the recorder for 14 s, the hog was first seen only
+    after the gap (no baseline), and the report blamed a process that wrote 8 KB."""
+
+    @staticmethod
+    def _gap_events(hog_cpu_ms=28000.0):
+        t0 = simulate.T0
+        ev = []
+        sysd = dict(dt=1.0, cpu_pct=5.0, iowait_pct=0.0, mem_total_mb=4000.0, mem_avail_mb=3000.0,
+                    mem_avail_pct=75.0, swap_used_mb=0.0, load1=0.1, ncpu=2, majflt_ps=0.0,
+                    swap_io_ps=0.0, proc_rd_b=0, proc_wr_b=0, proc_cpu_ms=20.0)
+        for i in range(21):                                   # normal ticks, then 14 s of silence
+            ev.append(Event(t0 + i, Kind.SYS_SAMPLE, data=dict(sysd), src="procfs"))
+        late = dict(sysd, dt=14.0, proc_wr_b=8192, proc_cpu_ms=hog_cpu_ms + 50.0)
+        ev.append(Event(t0 + 34, Kind.SYS_SAMPLE, data=late, src="procfs"))
+        ev.append(Event(t0 + 34, Kind.PROC_SAMPLE, pid=2770, comm="bb-cpu-hog", src="procfs",
+                        data=dict(rss_mb=5.0, cpu_ms=hog_cpu_ms, rd_b=0, wr_b=0, majflt=0, sched_ms=0.0)))
+        ev.append(Event(t0 + 34, Kind.PROC_SAMPLE, pid=2733, comm="python3", src="procfs",
+                        data=dict(rss_mb=20.0, cpu_ms=50.0, rd_b=0, wr_b=8192, majflt=0, sched_ms=0.0)))
+        return ev
+
+    def test_hog_born_in_gap_is_the_culprit_and_8kb_is_not(self):
+        ev = self._gap_events()
+        t = Trigger(simulate.T0 + 34, "stall", "stall", "recorder tick 13.2s late")
+        inc = analyze(ev, t, Config())
+        self.assertEqual(inc["primary_dimension"], "cpu")
+        self.assertEqual(inc["culprit"]["comm"], "bb-cpu-hog")
+        self.assertIn("bb-cpu-hog", inc["headline"])
+
+    def test_confidence_drops_when_the_window_has_a_gap(self):
+        ev = self._gap_events()
+        t = Trigger(simulate.T0 + 34, "stall", "stall", "x")
+        inc = analyze(ev, t, Config())
+        self.assertTrue(inc["limitations"]["gaps"])
+        self.assertNotEqual(inc["confidence"], "high")
+
+    def test_trivial_amounts_name_no_culprit(self):
+        ev = self._gap_events(hog_cpu_ms=0.0)
+        ev = [e for e in ev if not (e.kind == Kind.PROC_SAMPLE and e.comm == "bb-cpu-hog")]
+        t = Trigger(simulate.T0 + 34, "stall", "stall", "x")
+        inc = analyze(ev, t, Config())
+        self.assertIsNone(inc["culprit"])                     # 8 KB of I/O is not a cause
+        self.assertEqual(inc["confidence"], "none")
+
+    def test_process_born_between_ticks_is_counted_from_zero(self):
+        import subprocess, sys
+        from blackbox.collectors.procfs import ProcfsCollector
+        col = ProcfsCollector(Config(use_ebpf=False))
+        col.poll(time.time())                                 # baseline tick
+        child = subprocess.Popen([sys.executable, "-c", "while True: pass"])
+        try:
+            time.sleep(1.5)
+            evs = col.poll(time.time())
+            rows = [e for e in evs if e.kind == Kind.PROC_SAMPLE and e.pid == child.pid]
+            self.assertTrue(rows, "a process born since the last tick must still be sampled")
+            self.assertGreater(rows[0].data["cpu_ms"], 300.0)
+            self.assertFalse([e for e in evs if e.pid == os.getpid()],
+                             "the recorder must not report itself")
+        finally:
+            child.kill(); child.wait()
+
+
 def _shift(evs, t0):
     d = t0 - simulate.T0
     for e in evs:

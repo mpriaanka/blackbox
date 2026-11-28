@@ -133,6 +133,7 @@ class Recorder:
             self._say(n)
         if cfg.mlock:
             self._mlock()
+        self._raise_priority()
         for s in (signal.SIGINT, signal.SIGTERM):
             signal.signal(s, lambda *_: setattr(self, "_stop", True))
         self.log.start()
@@ -208,6 +209,13 @@ class Recorder:
             else:
                 keep.append(trig)
         self.pending = keep
+
+    def _raise_priority(self) -> None:
+        """As root, run slightly ahead of ordinary load so a CPU hog cannot starve the recorder."""
+        try:
+            os.setpriority(os.PRIO_PROCESS, 0, -10)
+        except (OSError, AttributeError):
+            pass                              # not root / not supported: keep default priority
 
     @staticmethod
     def _mlock() -> None:

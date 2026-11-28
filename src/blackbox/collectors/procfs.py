@@ -167,10 +167,19 @@ class ProcfsCollector:
         sched_total = 0.0
         sched_max = 0.0
         sched_n = 0
+        have_prev = bool(self._proc_prev)
+        up = _read("/proc/uptime")
+        try:
+            uptime = float(up.split()[0]) if up else None
+        except (ValueError, IndexError):
+            uptime = None
+        me = os.getpid()
         for name in os.listdir("/proc"):
             if not name.isdigit():
                 continue
             pid = int(name)
+            if pid == me:
+                continue                   # never blame the recorder for the load it observes
             base = f"/proc/{pid}"
             stat = _read(f"{base}/stat")
             if not stat:
@@ -186,6 +195,17 @@ class ProcfsCollector:
             except (IndexError, ValueError):
                 continue
             p = self._proc_prev.get(pid)
+            if p is None and have_prev and uptime is not None:
+                # Born since the previous tick (e.g. during a stall, when ticks are far apart): its
+                # whole lifetime so far happened inside this interval, so use a zero baseline
+                # instead of dropping the first sample - otherwise the process that caused a
+                # stall is invisible exactly when it matters most.
+                try:
+                    age = uptime - int(f[19]) / _HZ
+                except (IndexError, ValueError):
+                    age = None
+                if age is not None and age <= dt + 1.0:
+                    p = dict(comm=comm, cpu=0, rd=0, wr=0, maj=0, dly=0)
             # Cost control (NFR-01): only read /proc/<pid>/io and /schedstat for processes that
             # can have done I/O or waited for a CPU this tick - they used CPU time, or are
             # running (R) / blocked on I/O (D). Idle sleepers cost ONE read instead of three;

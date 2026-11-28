@@ -25,6 +25,9 @@ _WHAT = {"mem": "the memory exhaustion", "io": "the I/O stall", "cpu": "the CPU 
          "sched": "the scheduling-latency spike", "stall": "the system stall",
          "manual": "the snapshot"}
 _PREF = ("io", "mem", "cpu")           # tie-break order when picking the headline
+# A resource is only named as the cause if the top process used a meaningful amount of it;
+# "100% of 8 KB" is a coincidence, not a culprit.
+_MIN_ABS = {"io": 1_048_576.0, "cpu": 300.0, "mem": 5.0}      # bytes, cpu-ms, MB
 
 
 @dataclass
@@ -148,10 +151,14 @@ def analyze(events: list[Event], trig: Trigger, cfg: Config, history_s: float = 
     headline = _headline(trig, cfg, primary, culprit, oom, dims)
     if culprit and _is_shared(dims.get(primary) or [], culprit):
         culprit["shared"] = True
+    lim = _limitations(events, trig, cfg, history_s)
     conf = "none"
     if culprit:
         s = culprit["share"]
         conf = "high" if s >= 60 else "medium" if s >= 30 else "low"
+        # samples are missing inside the attribution window: the numbers are less trustworthy
+        if any(g["start"] + g["seconds"] > pre0 and g["start"] < t for g in lim["gaps"]):
+            conf = {"high": "medium", "medium": "low"}.get(conf, conf)
 
     inc = dict(
         id=time_id(t), host=hostname(), os=_os_of(events),
@@ -161,7 +168,7 @@ def analyze(events: list[Event], trig: Trigger, cfg: Config, history_s: float = 
         culprit=culprit, dimensions=dims, oom_kills=oom,
         timeline=_timeline(events, trig, cfg, dims, primary, culprit, oom, history_s),
         series=_series(events, t, history_s, cfg.post_s, dims, primary),
-        limitations=_limitations(events, trig, cfg, history_s),
+        limitations=lim,
         recorder=dict(events_analyzed=len(events),
                       sources=sorted({e.src for e in events if e.src})),
     )
@@ -184,11 +191,12 @@ def _pick_culprit(trig: Trigger, dims, oom):
              "stall": [], "manual": []}[cat]
     primary = None
     for name in order:
-        if dims.get(name) and dims[name][0]["share"] >= 20:
+        if dims.get(name) and dims[name][0]["share"] >= 20 and _big_enough(name, dims[name][0]):
             primary = name
             break
     if primary is None:        # fall back to whichever resource has the clearest culprit
-        best = [(dims[n][0]["share"], -i, n) for i, n in enumerate(_PREF) if dims.get(n)]
+        best = [(dims[n][0]["share"], -i, n) for i, n in enumerate(_PREF)
+                if dims.get(n) and _big_enough(n, dims[n][0])]
         if best:
             primary = max(best)[2]
     if primary is None:
@@ -197,6 +205,10 @@ def _pick_culprit(trig: Trigger, dims, oom):
     return primary, dict(pid=top["pid"], comm=top["comm"], dimension=primary,
                          share=top["share"], value=top["value"], unit=top["unit"],
                          count=top.get("count", 1))
+
+
+def _big_enough(name: str, row: dict) -> bool:
+    return row["value"] >= _MIN_ABS.get(name, 0.0)
 
 
 _RES = {"io": "disk I/O", "cpu": "CPU time", "mem": "new memory"}
