@@ -117,10 +117,19 @@ def live_trial(kind: str, seconds: float = 14.0) -> dict:
                        f"mem_avail_pct_crit = {mem_crit}\npsi_io_full_crit = 8\npsi_cpu_some_crit = 60\n"
                        "sched_delay_ms_crit = 400\n")
         env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parent.parent))
-        rec = subprocess.Popen([sys.executable, "-m", "blackbox", "record", "--config", str(cfg)],
-                               env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        log = Path(d, "record.log")
+        with open(log, "wb") as logf:
+            rec = subprocess.Popen([sys.executable, "-m", "blackbox", "record", "--config", str(cfg)],
+                                   env=env, stdout=logf, stderr=subprocess.STDOUT)
         try:
-            time.sleep(7)
+            # Wait until the recorder is really running: with eBPF it first compiles a kernel
+            # program (up to a minute on a small VM) and a fault injected during that is missed.
+            ready = time.monotonic() + 120
+            while time.monotonic() < ready and rec.poll() is None:
+                if b"recording every" in log.read_bytes():
+                    break
+                time.sleep(0.5)
+            time.sleep(7)                    # then a calm baseline
             subprocess.run([sys.executable, "-m", "blackbox", "stress", kind, "--seconds", str(seconds),
                             "--leave-mb", str(leave), "--scratch", f"{d}/scratch"], env=env,
                            stdout=subprocess.DEVNULL, check=False)
