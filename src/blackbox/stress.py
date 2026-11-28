@@ -67,13 +67,14 @@ def cpu_hog(seconds: float) -> None:
         x = (x * 1103515245 + 12345) & 0x7FFFFFFF
 
 
-def run(kind: str, seconds: float, scratch: str, leave_mb: int = 400) -> None:
+def run(kind: str, seconds: float, scratch: str, leave_mb: int = 400, workers: int | None = None) -> None:
     if kind == "io":
         procs = [mp.Process(target=io_hog, args=(seconds, scratch)) for _ in range(2)]
     elif kind == "mem":
         procs = [mp.Process(target=mem_hog, args=(seconds, leave_mb))]
     elif kind == "cpu":
-        procs = [mp.Process(target=cpu_hog, args=(seconds,)) for _ in range((os.cpu_count() or 1) * 2)]
+        n = workers if workers else (os.cpu_count() or 1) * 2
+        procs = [mp.Process(target=cpu_hog, args=(seconds,)) for _ in range(max(1, n))]
     else:
         raise ValueError("kind must be io|mem|cpu")
     for p in procs:

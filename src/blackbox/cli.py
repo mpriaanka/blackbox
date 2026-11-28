@@ -101,6 +101,8 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--seconds", type=float, default=20)
     st.add_argument("--leave-mb", type=int, default=400, help="mem: keep this much RAM free")
     st.add_argument("--scratch", default=None)
+    st.add_argument("--workers", type=int, default=None,
+                    help="cpu: number of busy processes (default: 2 per core)")
 
     bn = sub.add_parser("bench", help="measure accuracy (seeded trials) and overhead")
     bn.add_argument("mode", choices=["sim", "live", "overhead"])
@@ -132,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         cfg = Config.load(None)
         scratch = a.scratch or str(Path(_default_data_dir() or cfg.data_dir) / "stress")
         print(f"[blackbox] stress {a.kind} for {a.seconds}s")
-        run(a.kind, a.seconds, scratch, a.leave_mb)
+        run(a.kind, a.seconds, scratch, a.leave_mb, a.workers)
         return 0
     if a.cmd == "validate":
         from .validate import validate_file

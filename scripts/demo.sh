@@ -42,7 +42,7 @@ done
 echo ">> recorder ready; recording a calm baseline"
 sleep 10                                  # let it record a calm baseline
 echo ">> injecting fault: $KIND"
-$PY -m blackbox stress "$KIND" --seconds 14 --leave-mb "$LEAVE_MB" --scratch "$DIR/scratch"
+$PY -m blackbox stress "$KIND" --seconds 14 --leave-mb "$LEAVE_MB" --scratch "$DIR/scratch" ${BB_WORKERS:+--workers "$BB_WORKERS"}
 echo ">> fault over; waiting for the report"
 sleep 5
 kill -INT $REC; wait $REC 2>/dev/null || true; REC=0
