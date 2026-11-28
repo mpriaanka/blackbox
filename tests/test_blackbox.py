@@ -391,6 +391,21 @@ class StallAttribution(unittest.TestCase):
         self.assertTrue(inc["limitations"]["gaps"])
         self.assertNotEqual(inc["confidence"], "high")
 
+    def test_renamed_process_is_reported_under_its_latest_name(self):
+        """A stress worker is first seen as 'python3' and renames itself a moment later."""
+        t0 = simulate.T0
+        ev = []
+        for i in range(12):
+            ev.append(Event(t0 + i, Kind.SYS_SAMPLE, data=dict(
+                dt=1.0, cpu_pct=5.0, iowait_pct=0.0, mem_total_mb=4000.0, mem_avail_mb=3000.0 - 60 * i,
+                mem_avail_pct=70.0, swap_used_mb=0.0, load1=0.1, ncpu=2, majflt_ps=0.0, swap_io_ps=0.0,
+                proc_rd_b=0, proc_wr_b=0, proc_cpu_ms=10.0), src="procfs"))
+            name = "python3" if i < 3 else "bb-mem-hog"
+            ev.append(Event(t0 + i, Kind.PROC_SAMPLE, pid=4242, comm=name, src="procfs",
+                            data=dict(rss_mb=20.0 + 60 * i, cpu_ms=5.0, rd_b=0, wr_b=0, majflt=0, sched_ms=0.0)))
+        inc = analyze(ev, Trigger(t0 + 11, "mem_avail", "mem", "x"), Config())
+        self.assertEqual(inc["culprit"]["comm"], "bb-mem-hog")
+
     def test_trivial_amounts_name_no_culprit(self):
         ev = self._gap_events(hog_cpu_ms=0.0)
         ev = [e for e in ev if not (e.kind == Kind.PROC_SAMPLE and e.comm == "bb-cpu-hog")]

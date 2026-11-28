@@ -86,6 +86,7 @@ def analyze(events: list[Event], trig: Trigger, cfg: Config, history_s: float = 
         d = e.data
         if e.kind == Kind.PROC_SAMPLE:
             a = accs.setdefault(e.pid, _Acc(e.pid, e.comm))
+            a.comm = e.comm or a.comm        # a process may rename itself: report its latest name
             a.io_rd += d.get("rd_b", 0); a.io_wr += d.get("wr_b", 0)
             a.cpu_ms += d.get("cpu_ms", 0.0); a.majflt += d.get("majflt", 0)
             a.sched_ms += d.get("sched_ms", 0.0)
@@ -98,11 +99,13 @@ def analyze(events: list[Event], trig: Trigger, cfg: Config, history_s: float = 
             if e.pid > 0:
                 has_ebpf_io = True
                 a = accs.setdefault(e.pid, _Acc(e.pid, e.comm))
+                a.comm = e.comm or a.comm
                 a.ebpf_io += d.get("rd_bytes", 0) + d.get("wr_bytes", 0)
             else:
                 agg_io += d.get("rd_bytes", 0) + d.get("wr_bytes", 0)
         elif e.kind == Kind.SCHED_DELAY and e.pid > 0:
             a = accs.setdefault(e.pid, _Acc(e.pid, e.comm))
+            a.comm = e.comm or a.comm
             a.sched_ms += d.get("total_ms", 0.0)
 
     tot_io_proc = sum(e.data.get("proc_rd_b", 0) + e.data.get("proc_wr_b", 0) for e in sys_pre)
